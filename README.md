@@ -5,10 +5,10 @@
 `fakedone` reads the session logs Claude Code already keeps on your machine and checks every "tests pass", "lint is clean" and "the build succeeds" against the commands the agent actually ran.
 
 ```bash
-uvx --from git+https://github.com/ilkerdevai/fakedone fakedone
+uvx fakedone
 ```
 
-No setup, no API key, no dependencies. It works on past sessions, and nothing leaves your machine.
+Or `pip install fakedone`. No setup, no API key, no dependencies. It works on past sessions, and nothing leaves your machine.
 
 ```text
 fakedone  demo · 6 sessions, 2 projects
