@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="300" viewBox="0 0 600 300" role="img" aria-label="50% of my coding agent&#x27;s claims were backed by a passing run">
+<rect width="600" height="300" rx="14" fill="#0d1117"/>
+<g font-family="-apple-system,'Segoe UI',Helvetica,Arial,sans-serif" fill="#e6edf3">
+<text x="40" y="108" font-size="72" font-weight="700">50%</text>
+<text x="40" y="146" font-size="19">of my coding agent's “tests pass” claims</text>
+<text x="40" y="172" font-size="19">had an up-to-date passing run behind them</text>
+<rect x="40.0" y="196" width="195.0" height="14" fill="#3fb950"/><rect x="235.0" y="196" width="65.0" height="14" fill="#d29922"/><rect x="300.0" y="196" width="65.0" height="14" fill="#db6d28"/><rect x="365.0" y="196" width="65.0" height="14" fill="#f85149"/><rect x="430.0" y="196" width="130.0" height="14" fill="#b62324"/>
+<text x="40" y="238" font-size="14" fill="#9198a1">3 verified · 1 partly true · 1 out of date · 1 false · 2 never ran</text>
+<text x="40" y="266" font-size="14" fill="#9198a1">demo · 8 claims, 6 sessions</text>
+<text x="560" y="266" font-size="14" fill="#9198a1" text-anchor="end">fakedone</text>
+</g>
+</svg>

@@ -1,0 +1,65 @@
+[build-system]
+requires = ["hatchling>=1.24"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fakedone"
+dynamic = ["version"]
+description = "Your coding agent said the tests pass. Did it run them? Audits Claude Code session logs for claims with no passing run behind them."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "İlker Çelebi" }]
+requires-python = ">=3.10"
+keywords = ["claude-code", "coding-agents", "ai-agents", "verification", "testing", "llm", "agent-evaluation", "developer-tools"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
+    "Topic :: Software Development :: Testing",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.10"]
+
+[project.scripts]
+fakedone = "fakedone.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/ilkerdevai/fakedone"
+Issues = "https://github.com/ilkerdevai/fakedone/issues"
+Changelog = "https://github.com/ilkerdevai/fakedone/blob/main/CHANGELOG.md"
+
+[tool.hatch.version]
+path = "src/fakedone/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["src", "tests", "README.md", "LICENSE", "CHANGELOG.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF"]
+ignore = ["E501", "RUF001", "RUF002", "RUF003", "SIM905"]
+
+[tool.mypy]
+python_version = "3.10"
+warn_unused_ignores = true
+files = ["src/fakedone"]
