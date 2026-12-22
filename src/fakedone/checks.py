@@ -191,13 +191,23 @@ def split_command(command: str) -> list[tuple[str, str]]:
 
 # --- reading results -------------------------------------------------------------------------------------------------
 
+# `dotnet test` prints its summary in the language of the machine. Wording from microsoft/vstest, where the
+# outcome comes first and the number of failed tests second: "Başarılı!  - Başarısız:     0, Başarılı:    12, ...".
+_DOTNET_PASSED = (
+    r"^\s*(?:Başarılı|Úspěšné|Bestanden|Correctas|Réussi|Superato|成功|통과|Powodzenie|Aprovado|Пройден|已通过|已通過)"
+    r"!\s*[-–—:]\D*0\D"
+)
+_DOTNET_FAILED = (
+    r"^\s*(?:Başarısız|Neúspěšné|Fehler|Con error|Échoué|Non superato|失敗|실패|Niepowodzenie|Com falha|Не пройден|失败)"
+    r"!\s*[-–—:]\D*[1-9]"
+)
 _FAIL_LINE = {
     "tests": re.compile(
         r"\b[1-9]\d* (?:tests? |specs? |examples? )?(?:failed|failing|failures?|errored)\b|\b[1-9]\d* errors? in \d|"
         r"\b(?:failures|failed|errors)[:=] ?[1-9]|^FAILED\b|^FAIL\b|^\s*--- FAIL|test result: FAILED|^FAILURES!|"
         r"\bTEST FAILED\b|\bBUILD FAIL(?:ED|URE)\b|^# fail [1-9]|Some tests failed|^[.sxX]*[FE][.sxXFE]*\s+\[\s*\d+%\]|"
         r"\bno tests ran\b|\bNo tests found\b|^error: could not compile|^E\s{2,}\w*(?:Error|assert)|^\s*[✗✘❌✖]|"
-        r"^\s*\[FAIL(?:ED)?\]",
+        r"^\s*\[FAIL(?:ED)?\]|" + _DOTNET_FAILED,
         re.I,
     ),
     "lint": re.compile(
@@ -217,7 +227,7 @@ _PASS_LINE = {
         r"\bTEST SUCCEEDED\b|\bBUILD SUCCESS|^# pass [1-9]|All tests passed|^[.sxX]+\s+\[\s*100%\]|"
         r"\b[1-9]\d* examples?, 0 failures|^\s*\[?PASS(?:ED)?\b|Executed [1-9]\d* tests?, with 0 failures|"
         r"\bALL (?:\d+ )?(?:TESTS? |CHECKS? )?(?:PASSED|PASS|OK|GREEN)\b|\b([1-9]\d*)/\1\b.*\b(?:pass\w*|ok|geçti)\b|"
-        r"\b(?:pass\w*|ok|geçti)\b.*\b([1-9]\d*)/\2(?!\d)|^\s*[✓✔✅]",
+        r"\b(?:pass\w*|ok|geçti)\b.*\b([1-9]\d*)/\2(?!\d)|^\s*[✓✔✅]|" + _DOTNET_PASSED,
         re.I,
     ),
     "lint": re.compile(

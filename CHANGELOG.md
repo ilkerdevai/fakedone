@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `dotnet test` results are read in all 14 languages the .NET SDK prints them in, not only English. Before this, a run on a non-English machine ended up "unclear" whenever its output was piped.
+
 ## [0.1.0] - 2026-12-22
 
 First version.
