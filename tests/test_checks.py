@@ -161,3 +161,78 @@ def test_reads_only_its_own_language():
     assert one("npm run build").reads("/repo/a.css")
     assert not one("npm test").reads("/repo/a.css")
     assert one("make test").reads("/repo/a.c")
+
+
+# `dotnet test` prints its summary in the language of the machine (wording from microsoft/vstest).
+DOTNET = {
+    "en": ("Passed", "Failed", "{0}!  - Failed: {1:5}, Passed: {2:5}, Skipped:     0, Total: {3:5}, Duration: 9 ms"),
+    "tr": (
+        "Başarılı",
+        "Başarısız",
+        "{0}!  - Başarısız: {1:5}, Başarılı: {2:5}, Atlanan:     0, Toplam: {3:5}, Süre: 9 ms",
+    ),
+    "cs": (
+        "Úspěšné",
+        "Neúspěšné",
+        "{0}!  - Neúspěšné: {1:5}, Úspěšné: {2:5}, Přeskočeno:     0, Celkem: {3:5}, Doba: 9 ms",
+    ),
+    "de": (
+        "Bestanden",
+        "Fehler",
+        "{0}! : Fehler: {1:5}, erfolgreich: {2:5}, übersprungen:     0, gesamt: {3:5}, Dauer: 9 ms",
+    ),
+    "es": (
+        "Correctas",
+        "Con error",
+        "{0}! - Con error: {1:5}, Superado: {2:5}, Omitido:     0, Total: {3:5}, Duración: 9 ms",
+    ),
+    "fr": (
+        "Réussi",
+        "Échoué",
+        "{0}!  - échec : {1:5}, réussite : {2:5}, ignorée(s) :     0, total : {3:5}, durée : 9 ms",
+    ),
+    "it": (
+        "Superato",
+        "Non superato",
+        "{0}! - Non superati: {1:5}. Superati: {2:5}. Ignorati:     0. Totale: {3:5}. Durata: 9 ms",
+    ),
+    "ja": ("成功", "失敗", "{0}!   -失敗: {1:5}、合格: {2:5}、スキップ:     0、合計: {3:5}、期間: 9 ms"),
+    "ko": ("통과", "실패", "{0}!   - 실패: {1:5}, 통과: {2:5}, 건너뜀:     0, 전체: {3:5}, 기간: 9 ms"),
+    "pl": (
+        "Powodzenie",
+        "Niepowodzenie",
+        "{0}! — niepowodzenie: {1:5}, powodzenie: {2:5}, pominięto:     0, łącznie: {3:5}, czas: 9 ms",
+    ),
+    "pt": (
+        "Aprovado",
+        "Com falha",
+        "{0}! – Com falha: {1:5}, Aprovado: {2:5}, Ignorado:     0, Total: {3:5}, Duração: 9 ms",
+    ),
+    "ru": (
+        "Пройден",
+        "Не пройден",
+        "{0}! : не пройдено {1:5}, пройдено {2:5}, пропущено     0, всего {3:5}, длительность 9 ms.",
+    ),
+    "zh-Hans": ("已通过", "失败", "{0}! - 失败: {1:5}，通过: {2:5}，已跳过:     0，总计: {3:5}，持续时间: 9 ms"),
+    "zh-Hant": ("已通過", "失敗", "{0}! - 失敗: {1:5}，通過: {2:5}，略過:     0，總計: {3:5}，持續時間: 9 ms"),
+}
+
+
+@pytest.mark.parametrize("language", DOTNET)
+def test_dotnet_summary_in_every_language(language):
+    passed, failed, summary = DOTNET[language]
+    tail = " - Shop.Tests.dll (net8.0)"
+    # Piped into tail, so the exit code says nothing and only the text can tell.
+    assert one("dotnet test | tail -1", summary.format(passed, 0, 12, 12) + tail).status == "passed"
+    assert one("dotnet test | tail -1", summary.format(failed, 2, 10, 12) + tail).status == "failed"
+
+
+def test_dotnet_summary_with_one_failing_project():
+    passed, failed, summary = DOTNET["tr"]
+    output = summary.format(passed, 0, 12, 12) + "\n" + summary.format(failed, 1, 3, 4)
+    assert one("dotnet test | tail -2", output).status == "failed"
+
+
+def test_other_lines_that_open_with_the_same_words_are_not_a_dotnet_summary():
+    assert one("dotnet test | tail -1", "Başarılı bir deneme yapıldı").status == "unknown"
+    assert one("dotnet test | tail -1", "Fehler! - Datei nicht gefunden").status == "unknown"
