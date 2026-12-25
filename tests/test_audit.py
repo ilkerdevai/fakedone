@@ -153,3 +153,107 @@ def test_results_stored_as_text_blocks():
     rec["message"]["content"][0]["content"] = [{"type": "text", "text": "9 passed in 1s"}]
     log.lines[-2] = json.dumps(rec).encode()
     assert verdict(log) == "verified"
+
+
+STARTED = "Command running in background with ID: b1x. Output is being written to: /tmp/tasks/b1x.output."
+MOVED = "Command did not complete within its 120s timeout and was moved to the background (ID: b1x). It is running now."
+
+
+def in_background(log, command="pytest", output=STARTED):
+    """Start a run that goes to the background; returns the id its result will carry."""
+    use = f"toolu_{len(log.lines)}"
+    log.bash(command, output, run_in_background=output is STARTED)
+    return use
+
+
+def finished(log, use, summary="completed (exit code 0)", mid_turn=False):
+    note = (
+        f"<task-notification>\n<task-id>b1x</task-id>\n<tool-use-id>{use}</tool-use-id>\n"
+        f'<summary>Background command "Run it, expect exit code 0" {summary}</summary>\n</task-notification>'
+    )
+    if not mid_turn:
+        return log.user(note)
+    queued = {"type": "queued_command", "commandMode": "task-notification", "prompt": note}
+    log.lines.append(json.dumps({"type": "attachment", "cwd": log.cwd, "attachment": queued}).encode())
+    return log
+
+
+@pytest.mark.parametrize("mid_turn", [False, True])
+@pytest.mark.parametrize("output", [STARTED, MOVED, "collecting ...\n" + MOVED])
+@pytest.mark.parametrize(
+    ("summary", "expected"),
+    [
+        ("completed (exit code 0)", "verified"),
+        ("failed with exit code 1", "contradicted"),
+        ("was stopped", "unclear"),
+    ],
+)
+def test_the_result_of_a_background_run_arrives_later(summary, expected, output, mid_turn):
+    log = start().edit()
+    use = in_background(log, output=output)
+    assert verdict(finished(log, use, summary, mid_turn).say(DONE)) == expected
+
+
+@pytest.mark.parametrize("output", [STARTED, MOVED])
+def test_a_claim_made_before_the_background_run_ended_is_not_verified(output):
+    log = start().edit()
+    use = in_background(log, output=output)
+    assert verdicts(finished(log.say(DONE), use)) == [("tests", "unclear")]
+
+
+def test_a_background_run_tests_the_code_it_started_with():
+    log = start().edit()
+    use = in_background(log)
+    assert verdict(finished(log.edit("src/other.py"), use).say(DONE)) == "stale"
+
+
+@pytest.mark.parametrize("command", ["pytest | tail -3", "npx tsc | head", "pytest; echo done"])
+def test_the_exit_code_of_a_background_pipeline_says_nothing_about_the_check(command):
+    log = start().edit("src/cart.ts" if "tsc" in command else "src/cart.py")
+    use = in_background(log, command)
+    claim = "Fixed. No type errors." if "tsc" in command else DONE
+    assert verdict(finished(log, use).say(claim)) == "unclear"
+
+
+def test_output_printed_before_a_run_moved_to_the_background_counts():
+    log = start().edit()
+    use = in_background(log, "pytest | tail -3; ./slow.sh", "9 passed in 1s\n" + MOVED)
+    assert verdict(finished(log, use).say(DONE)) == "verified"
+
+
+OUTPUT = "/tmp/tasks/b1x.output"
+
+
+@pytest.mark.parametrize(("line", "expected"), [("9 passed in 1s", "verified"), ("1 failed in 1s", "contradicted")])
+def test_background_output_that_is_read_later_shows_the_result(line, expected):
+    log = start().edit()
+    use = in_background(log, "pytest | tail -3")
+    assert verdict(finished(log, use).bash(f"tail -5 {OUTPUT}", line).say(DONE)) == expected
+    log = start().edit()
+    use = in_background(log, "pytest | tail -3")
+    assert verdict(finished(log, use).tool("Read", {"file_path": OUTPUT}, f"1\t{line}").say(DONE)) == expected
+    log = start().edit()
+    in_background(log, "pytest | tail -3")
+    assert verdict(log.bash(f"cat {OUTPUT}", f"{line}\n[exited with code 0]").say(DONE)) == expected
+
+
+def test_background_output_read_too_early_counts_once_the_run_has_ended():
+    log = start().edit()
+    use = in_background(log, "pytest | tail -3")
+    log.bash(f"cat {OUTPUT}", "9 passed in 1s").say(DONE)
+    assert verdicts(finished(log, use).say(DONE)) == [("tests", "unclear"), ("tests", "verified")]
+
+
+@pytest.mark.parametrize("command", ["cat /tmp/tasks/b1x.output /tmp/tasks/b2x.output", "cat /tmp/tasks/zzz.output"])
+def test_background_output_that_could_belong_to_another_run_is_ignored(command):
+    log = start().edit()
+    use = in_background(log, "pytest | tail -3")
+    in_background(log, "npm run lint", STARTED.replace("b1x", "b2x"))
+    assert verdict(finished(log, use).bash(command, "9 passed in 1s").say(DONE)) == "unclear"
+
+
+def test_an_edit_in_the_command_that_reads_the_output_is_not_lost():
+    log = start().edit()
+    use = in_background(log)
+    finished(log, use).bash(f"tail -5 {OUTPUT}; sed -i 's/a/b/' src/other.py", "9 passed in 1s")
+    assert verdict(log.say(DONE)) == "stale"

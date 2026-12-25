@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Results of background commands are used: the exit code Claude Code reports when they end, and their output when the agent reads it back. A claim made before the run ended still counts as unclear.
+- Fixed: a command that was moved to the background because it took too long could be read as a finished, passing run.
 - `dotnet test` results are read in all 14 languages the .NET SDK prints them in, not only English. Before this, a run on a non-English machine ended up "unclear" whenever its output was piped.
 
 ## [0.1.0] - 2026-12-22

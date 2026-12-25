@@ -309,9 +309,14 @@ def _scoped(segment: str) -> bool:
 
 
 def inspect(
-    command: str, output: str = "", is_error: bool = False, cwd: str = "", background: bool = False
+    command: str,
+    output: str = "",
+    is_error: bool = False,
+    cwd: str = "",
+    background: bool = False,
+    partial: bool = False,
 ) -> CommandInfo:
-    """Read one shell command and its output."""
+    """Read one shell command and its output. ``partial``: some of the output may be missing."""
     if len(output) > 60_000:  # results are printed at the end; the start shows how the command went wrong
         output = output[:10_000] + "\n" + output[-50_000:]
     output = _ANSI.sub("", output)
@@ -363,7 +368,8 @@ def inspect(
             rest = [s for s, _ in segments[i + 1 :]]
             piped = [s for (s, _), (_, sep) in zip(segments[i + 1 :], segments[i:], strict=False) if sep == "|"]
             status = _echoed_exit(rest[len(piped) :], output) if "pipefail" in command or not piped else UNKNOWN
-            if status == UNKNOWN and len(piped) == len(rest) and not is_error and _quiet_success(seg, rest, output):
+            quiet = len(piped) == len(rest) and not is_error and not partial
+            if status == UNKNOWN and quiet and _quiet_success(seg, rest, output):
                 status = PASSED
         elif status == UNKNOWN and not masked and runs == 1:
             status = PASSED if not is_error else FAILED if last else UNKNOWN

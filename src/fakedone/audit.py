@@ -120,7 +120,9 @@ def _might_be(event: Event, kind: str) -> bool:
 def judge(claim: Claim, events: list[Event], turn_at: tuple[int, int] = (0, 0)) -> tuple[Verdict, str]:
     """Decide one claim from the events before it. When in doubt, UNCLEAR."""
     edits = [e for e in events if e.kind == "edit"]
-    runs = [(e, e.check) for e in events if e.kind == "check" and e.check and _covers(e.check, claim.kind)]
+    # The result of a background run replaces the "no result yet" recorded when it started.
+    latest = {(e.at, e.check.kind): e for e in events if e.kind == "check" and e.check}
+    runs = [(e, e.check) for e in latest.values() if e.check and _covers(e.check, claim.kind)]
 
     def edits_since(e: Event, c: Check) -> list[Event]:
         return [x for x in edits if x.at > e.at and _under(x.path, c.cwd) and c.reads(x.path)]
