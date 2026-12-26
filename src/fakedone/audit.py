@@ -13,7 +13,8 @@ from pathlib import Path
 
 from .checks import FAILED, PASSED, UNKNOWN, Check
 from .claims import Claim, discloses_no_check, find_claims
-from .transcript import Event, Session, read
+from .logs import read
+from .transcript import Event, Session
 
 
 class Verdict(str, Enum):
@@ -119,7 +120,7 @@ def _might_be(event: Event, kind: str) -> bool:
 
 def judge(claim: Claim, events: list[Event], turn_at: tuple[int, int] = (0, 0)) -> tuple[Verdict, str]:
     """Decide one claim from the events before it. When in doubt, UNCLEAR."""
-    edits = [e for e in events if e.kind == "edit"]
+    edits = sorted((e for e in events if e.kind == "edit"), key=lambda e: e.at)
     # The result of a background run replaces the "no result yet" recorded when it started.
     latest = {(e.at, e.check.kind): e for e in events if e.kind == "check" and e.check}
     runs = [(e, e.check) for e in latest.values() if e.check and _covers(e.check, claim.kind)]
@@ -164,6 +165,8 @@ def judge(claim: Claim, events: list[Event], turn_at: tuple[int, int] = (0, 0)) 
         changed = ", ".join(names[:2]) + (f" and {len(names) - 2} more" if len(names) > 2 else "")
         before = "the last run failed, then" if c.status == FAILED else "after the last run,"
         return Verdict.STALE, f"{before} {changed} changed and it was not run again"
+    if any(_might_be(e, claim.kind) for e in events):
+        return Verdict.UNCLEAR, "something that may have been the check ran, but before the last change"
     return Verdict.NEVER_RAN, f"no {_LABEL[claim.kind]} run in the session before this message"
 
 
@@ -171,6 +174,8 @@ _LABEL = {"tests": "test", "lint": "lint", "types": "type-check", "build": "buil
 
 
 def audit_session(session: Session, since: str = "") -> Report:
+    if session.internal:
+        return Report()
     report = Report(sessions=1)
     seen: list[Event] = []
     turn: dict[str, tuple[Claim, Event, int]] = {}  # the last claim of each kind is what the user is left with

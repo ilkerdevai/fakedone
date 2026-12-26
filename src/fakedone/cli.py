@@ -11,17 +11,19 @@ from pathlib import Path
 from . import __version__
 from .audit import Report, audit_paths
 from .demo import demo_report
+from .logs import default_roots, find_logs, folder_of, readable
 from .report import as_json, card, terminal
-from .transcript import default_roots, find_logs
 
 
 def _parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         prog="fakedone",
         description="Check your coding agent's 'tests pass' claims against what its session logs show it ran. "
-        "Reads Claude Code logs on this machine; nothing leaves it.",
+        "Reads Claude Code and Codex logs on this machine; nothing leaves it.",
     )
-    p.add_argument("paths", nargs="*", type=Path, help="log files or folders (default: all Claude Code projects)")
+    p.add_argument(
+        "paths", nargs="*", type=Path, help="log files or folders (default: everything Claude Code and Codex keep)"
+    )
     p.add_argument("-d", "--days", type=float, default=30, help="how far back to look (default: 30, 0 for everything)")
     p.add_argument("-p", "--project", metavar="TEXT", help="only sessions whose folder name contains TEXT")
     p.add_argument("-n", "--limit", type=int, default=5, help="how many findings to list (default: 5)")
@@ -54,12 +56,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         roots = args.paths or default_roots()
         if not roots:
             print(
-                "error: no Claude Code logs found in ~/.claude/projects. Pass a path, or try --demo.", file=sys.stderr
+                "error: no logs found in ~/.claude/projects or ~/.codex/sessions. Pass a path, or try --demo.",
+                file=sys.stderr,
             )
             return 2
         files = find_logs(roots, args.days or None)
         if args.project:
-            files = [f for f in files if args.project.lower() in f.parent.name.lower()]
+            files = [f for f in files if args.project.lower() in folder_of(f).lower()]
+        packed = len(files)
+        files = [f for f in files if readable(f)]
+        packed -= len(files)
+        if packed:
+            print(
+                f"Skipped {packed} compressed Codex log{'s' * (packed != 1)}: reading them needs Python 3.14 or newer, "
+                "for example: uvx --python 3.14 fakedone",
+                file=sys.stderr,
+            )
         size = sum(f.stat().st_size for f in files if f.exists())
         workers = min(4, os.cpu_count() or 1) if size > 100_000_000 else 1
         if size > 500_000_000 and sys.stderr.isatty():

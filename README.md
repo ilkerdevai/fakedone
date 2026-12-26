@@ -2,7 +2,7 @@
 
 **Your coding agent said the tests pass. Did it run them?**
 
-`fakedone` reads the session logs Claude Code already keeps on your machine and checks every "tests pass", "lint is clean" and "the build succeeds" against the commands the agent actually ran.
+`fakedone` reads the session logs Claude Code and Codex already keep on your machine and checks every "tests pass", "lint is clean" and "the build succeeds" against the commands the agent actually ran.
 
 ```bash
 uvx fakedone
@@ -32,7 +32,7 @@ This is the built-in demo (`fakedone --demo`), written to show one claim of ever
 ## Usage
 
 ```bash
-fakedone                         # the last 30 days, every project
+fakedone                         # the last 30 days, every project, Claude Code and Codex
 fakedone --days 0                # everything
 fakedone --project shop          # one project
 fakedone --limit 50              # list more findings
@@ -56,7 +56,7 @@ For the last claim of each kind in a reply, `fakedone` looks back through the se
 | **partly true** | "All tests pass", but only one file or a filtered subset ran |
 | **out of date** | It ran, then the code changed, and it was not run again |
 | **false** | The last run failed |
-| **never ran** | Code changed, and there is no such run in the session |
+| **never ran** | Code changed, and nothing in the session could have been such a run |
 | **unclear** | The log does not settle it. Listed separately, never counted against the agent |
 
 A wrong accusation is worse than a missed one, so doubt always ends in *unclear*. For example:
@@ -73,7 +73,7 @@ It is plain pattern matching with no model involved, so the same log always give
 
 ## Limitations
 
-- **Claude Code only.** Codex logs use a different format and are next.
+- **Claude Code and Codex.** Codex compresses its older logs, and reading those needs Python 3.14 or newer: `uvx --python 3.14 fakedone`.
 - **English and Turkish claims.** Other languages are not detected.
 - "Out of date" means *not checked again*, not *broken*. The last change may well be fine.
 - A passing run proves the run, not that the tests are any good.

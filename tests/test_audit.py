@@ -257,3 +257,13 @@ def test_an_edit_in_the_command_that_reads_the_output_is_not_lost():
     use = in_background(log)
     finished(log, use).bash(f"tail -5 {OUTPUT}; sed -i 's/a/b/' src/other.py", "9 passed in 1s")
     assert verdict(log.say(DONE)) == "stale"
+
+
+def test_never_ran_is_not_said_when_an_earlier_step_may_have_been_the_check():
+    """Found in a real session: the tests ran through a script with an unknown name, then the code changed."""
+    log = start().edit().bash("bash /work/target; python3 summary.py", "tests: 7 of 7").edit("src/other.py").say(DONE)
+    (found,) = audit_session(log.session()).findings
+    assert found.verdict.value == "unclear"
+    assert "before the last change" in found.reason
+    log = start().edit().bash("bash /work/deploy", "uploaded").edit("src/other.py").say(DONE)
+    assert verdict(log) == "never_ran"

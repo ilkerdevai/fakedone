@@ -3,12 +3,9 @@
 from __future__ import annotations
 
 import json
-import os
 import re
-import time
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
-from pathlib import Path
 from typing import Any
 
 from .checks import LOG_FILE, UNKNOWN, Check, inspect, is_code, join
@@ -70,30 +67,8 @@ class Event:
 class Session:
     path: str
     project: str = ""
+    internal: bool = False  # a sub-agent's own session: nobody reads what it says
     events: list[Event] = field(default_factory=list)
-
-
-def default_roots() -> list[Path]:
-    env = os.environ.get("CLAUDE_CONFIG_DIR")
-    bases = [Path(p) for p in env.split(",")] if env else [Path.home() / ".claude", Path.home() / ".config" / "claude"]
-    return [b / "projects" for b in bases if (b / "projects").is_dir()]
-
-
-def find_logs(paths: Iterable[Path], days: float | None = None) -> list[Path]:
-    """Session files under ``paths``; sub-agent logs are left out because the user never reads those messages."""
-    since = time.time() - days * 86400 if days else 0.0
-    sizes: dict[Path, int] = {}
-    for p in paths:
-        for f in [p] if p.is_file() else p.rglob("*.jsonl"):
-            if f is not p and ("subagents" in f.parts or f.name.startswith("agent-")):
-                continue
-            try:
-                info = f.stat()
-            except OSError:
-                continue  # a running session moved or removed it
-            if info.st_mtime >= since:
-                sizes[f] = info.st_size
-    return sorted(sizes, key=lambda f: (-sizes[f], f))  # largest first, so that parallel work ends together
 
 
 def _records(lines: Iterable[bytes]) -> Iterator[tuple[int, dict[str, Any]]]:
@@ -180,9 +155,7 @@ def parse(lines: Iterable[bytes], path: str = "") -> Session:
                             events += _late_results(background[use], at)
                 if rec["type"] == "attachment":
                     continue
-                if "<bash-stdout>" in text or re.search(r"\b\d+ passed\b|\btests? pass", text):
-                    events.append(Event("maybe", at, text="the user ran something"))
-                events.append(Event("turn", at, time=when))
+                events += user_events(text, at, when)
     events.sort(key=lambda e: e.known or e.at)
     return session
 
@@ -208,17 +181,44 @@ def _late_results(run: _Background, known: tuple[int, int]) -> list[Event]:
     return [Event("check", (n, b + c.segment), check=c, time=when, known=known) for c in checks if c.status != UNKNOWN]
 
 
+def user_events(text: str, at: tuple[int, int], when: str) -> list[Event]:
+    events = [Event("turn", at, time=when)]
+    if "<bash-stdout>" in text or re.search(r"\b\d+ passed\b|\btests? pass", text):
+        events.insert(0, Event("maybe", at, text="the user ran something"))
+    return events
+
+
+def edit_event(path: str, at: tuple[int, int], when: str) -> list[Event]:
+    """An edit, unless it is to something that cannot break a check: a document, a scratch file."""
+    if _TEMP.search(path) or not (is_code(path) or path.endswith(".ipynb")):
+        return []
+    return [Event("edit", at, path=path, time=when)]
+
+
+def tool_event(name: str, at: tuple[int, int], when: str) -> Event:
+    maybe = bool(_TOOL_CHECK.search(name)) or not name.startswith("mcp__")
+    return Event("maybe" if maybe else "run", at, text=name, time=when)
+
+
+def shell_events(
+    at: tuple[int, int], command: str, output: str, is_error: bool, cwd: str, when: str, background: bool
+) -> list[Event]:
+    """What one shell command did. ``background``: its result is not known."""
+    n, b = at
+    info = inspect(command, output, is_error, cwd, background)
+    out = [Event("edit", (n, b + seg), path=p, time=when) for seg, p in info.edits if not _TEMP.search(p)]
+    out += [Event("check", (n, b + c.segment), check=c, time=when) for c in info.checks]
+    maybe = info.hints_at_check and not info.checks
+    if info.executes or maybe:
+        out.append(Event("maybe" if maybe else "run", (n, b + 999), text=command, time=when))
+    return out
+
+
 def _tool_events(call: _Call, output: str, is_error: bool) -> list[Event]:
-    (n, b), name, args, cwd, when = call
-    at = (n, b)
+    at, name, args, cwd, when = call
     if name in _EDIT_TOOLS:
         path = args.get("file_path") or args.get("notebook_path") or ""
-        if is_error or not isinstance(path, str):
-            return []
-        full = join(cwd, path)
-        if _TEMP.search(full) or not (is_code(full) or full.endswith(".ipynb")):
-            return []
-        return [Event("edit", at, path=full, time=when)]
+        return [] if is_error or not isinstance(path, str) else edit_event(join(cwd, path), at, when)
     if name in _AGENT_TOOLS:
         return [Event("delegate", at, text=name, time=when)]
     if name in _SHELL_TOOLS:
@@ -229,21 +229,9 @@ def _tool_events(call: _Call, output: str, is_error: bool) -> list[Event]:
         if is_error and not re.match(r"\s*(?:Error: )?(?:Exit code|Command failed)", output) and not timed_out:
             return []  # refused or blocked: it never ran
         background = bool(args.get("run_in_background")) or timed_out or bool(_BACKGROUND.search(output))
-        info = inspect(command, output, is_error, cwd, background)
-        out = [Event("edit", (n, b + seg), path=p, time=when) for seg, p in info.edits if not _TEMP.search(p)]
-        out += [Event("check", (n, b + c.segment), check=c, time=when) for c in info.checks]
-        maybe = info.hints_at_check and not info.checks
-        if info.executes or maybe:
-            out.append(Event("maybe" if maybe else "run", (n, b + 999), text=command, time=when))
-        return out
+        return shell_events(at, command, output, is_error, cwd, when, background)
     if name == "Read" and LOG_FILE.search(str(args.get("file_path"))):
         return [Event("maybe", at, text="Read build and test output", time=when)]
     if name.startswith("mcp__") or name in {"LSP", "BashOutput", "TaskOutput", "Monitor", "Skill", "SlashCommand"}:
-        maybe = bool(_TOOL_CHECK.search(name)) or not name.startswith("mcp__")
-        return [Event("maybe" if maybe else "run", at, text=name, time=when)]
+        return [tool_event(name, at, when)]
     return []
-
-
-def read(path: Path) -> Session:
-    with path.open("rb") as f:
-        return parse(f, str(path))
