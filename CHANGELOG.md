@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.2.0] - 2026-12-26
 
 - Codex sessions are audited too, from `~/.codex/sessions`: commands, file changes and sub-agents, with the same verdicts. The older logs that Codex compresses need Python 3.14 or newer.
 - "Never ran" is no longer said when an earlier step in the session may have been the check. Such a claim is now unclear.
